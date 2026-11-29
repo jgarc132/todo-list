@@ -1,20 +1,50 @@
 import TodoList from './TodoList/TodoList';
+import SortBy from '../../shared/SortBy';
 import TodoForm from './TodoForm';
-import {useState, useEffect} from 'react';
-import Header from '../../shared/Header';
+import {useState, useEffect , useCallback} from 'react';
+import FilterInput from '../../shared/FilterInput';
+import  useDebounce  from '../../utils/useDebounce';
 
 function  TodosPage({token}){
     const [error,setError] = useState("");
     const [isTodoListLoading,setIsTodoListLoading] = useState(false);
     const [todoList, setTodoList] = useState([]);
+    const [sortBy,setSortBy] = useState('createdAt');
+    const [sortDirection,setSortDirection] = useState('desc');
+    const [filterTerm, setFilterTerm] = useState('');
+    const debouncedFilterTerm = useDebounce(filterTerm,300);
+    const [dataVersion,setDataVersion] = useState(0);
+    const [filterError,setFilterError] = useState('');
+
+
+    const handleFilterChange = (newTerm) => {setFilterTerm(newTerm)};
+    const invalidateCache = useCallback(() => {
+        setDataVersion((prev) => prev + 1);
+        console.log("Invalidating memo cache after todo mutation")
+    },[]);
+
+
+    const handleResetFilters = () => {
+        setFilterTerm('');
+        setSortBy('createdAt');
+        setSortDirection('desc');
+        setFilterError('');
+    };
 useEffect(() => {
     async function fetchTodos(){
         setIsTodoListLoading(true);
                
         try{
-            const params = new URLSearchParams({
-                limit:100,
-            });
+            const paramsObject = {
+                sortBy,
+                sortDirection,
+                limit: 100,
+            };
+            if(debouncedFilterTerm){
+                paramsObject.find = debouncedFilterTerm;
+            }
+
+            const params = new URLSearchParams(paramsObject);
             const response = await fetch(`/api/tasks?${params}`,{
             headers: { 'X-CSRF-TOKEN' : token},
             credentials: 'include',
@@ -27,11 +57,16 @@ useEffect(() => {
             if(!response.ok){
             throw new Error(`Request Failed: ${response.status}`);
             }
-
+           
             const data = await response.json();
             setTodoList(data.tasks);
+            setFilterError('');
         }catch(error){
-            setError(error.message);
+            if(debouncedFilterTerm || sortBy !== 'createdAt' || sortDirection !== 'desc'){
+                setFilterError(`Error filtering/sorting todos: ${error.message}`);
+            }else{
+                setError(`Error fetching todos: ${error.message}`);
+            }
         }finally{
             setIsTodoListLoading(false);
         }
@@ -39,7 +74,7 @@ useEffect(() => {
         if(token){
         fetchTodos();
     }
-    },[token]);
+    },[token , sortBy , sortDirection,debouncedFilterTerm]);
     
     
     
@@ -81,7 +116,7 @@ useEffect(() => {
         const savedTodo = await response.json();
         setTodoList((previous) => previous.map((todo) => (todo.id === newTodo.id ? savedTodo:todo))
     );
-
+        invalidateCache();
 
 
     }catch(error){
@@ -112,6 +147,7 @@ useEffect(() => {
             if(!response.ok){
                 throw new Error(`Request failed: ${response.status}`);
             }
+            invalidateCache();
         }catch(error){
             setTodoList((previous) => previous.map((todo) => (todo.id === originalTodo.id ? originalTodo : todo)));
             setError(error.message);
@@ -136,6 +172,7 @@ useEffect(() => {
             if(!response.ok){
                 throw new Error(`Request failed: ${response.status}`);
             }
+            invalidateCache();
         }catch(error){
             setTodoList((previous) => previous.map((todo) => (todo.id === originalTodo.id ? originalTodo : todo)));
             setError(error.message);
@@ -152,12 +189,37 @@ useEffect(() => {
             </button>
             </div>
             )}
+            {filterError && (
+                <div>
+                    <p>{filterError}</p>
+                    <button 
+                    type="button" 
+                    onClick={handleResetFilters}>
+                        Reset Filters
+                    </button>
+                    <button 
+                    type="button" 
+                    onClick={() => setFilterError('')
+                    }>Clear Filter Error</button>
+                </div>
+            )}
         {isTodoListLoading && <p>Todo list loading...</p>}
         <TodoForm onAddTodo={addTodo}/>
+        <FilterInput
+            filterTerm={filterTerm}
+            onFilterChange={handleFilterChange}
+        />
+        <SortBy
+            sortBy={sortBy}
+            sortDirection={sortDirection}
+            onSortByChange={setSortBy}
+            onSortDirectionChange={setSortDirection}
+        />
         <TodoList 
         todoList={todoList} 
         onCompleteTodo={completeTodo} 
         onUpdateTodo={updateTodo}
+        dataVersion={dataVersion}
         />
     </div>   
   )
