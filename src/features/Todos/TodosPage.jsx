@@ -20,8 +20,7 @@ function  TodosPage({token}){
     const handleFilterChange = (newTerm) => {setFilterTerm(newTerm)};
     const invalidateCache = useCallback(() => {
         setDataVersion((prev) => prev + 1);
-        console.log("Invalidating memo cache after todo mutation")
-    },[]);
+        },[]);
 
 
     const handleResetFilters = () => {
@@ -204,17 +203,18 @@ useEffect(() => {
                 </div>
             )}
         {isTodoListLoading && <p>Todo list loading...</p>}
-        <TodoForm onAddTodo={addTodo}/>
-        <FilterInput
-            filterTerm={filterTerm}
-            onFilterChange={handleFilterChange}
-        />
-        <SortBy
+       
+         <SortBy
             sortBy={sortBy}
             sortDirection={sortDirection}
             onSortByChange={setSortBy}
             onSortDirectionChange={setSortDirection}
         />
+        <FilterInput
+            filterTerm={filterTerm}
+            onFilterChange={handleFilterChange}
+        />
+        <TodoForm onAddTodo={addTodo}/>
         <TodoList 
         todoList={todoList} 
         onCompleteTodo={completeTodo} 
